@@ -60,7 +60,7 @@ jobs:
       # Step 4 – Apple
       enable-apple-tests: true
       package-name: "SwiftAsyncStream-Package"
-      xcode-version: '27.1'
+      xcode-version: '27.3'
       apple-coverage-enabled: true
 
       # Step 4 – Third Party
@@ -108,7 +108,7 @@ jobs:
         run: brew install xcbeautify
 
       - name: ☑️ Xcode Select
-        run: sudo xcode-select -switch /Applications/Xcode_27.1.app
+        run: sudo xcode-select -switch /Applications/Xcode_27.3.app
 
       - name: ⚒️ Build with Sanitizer
         env:
