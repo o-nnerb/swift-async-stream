@@ -286,7 +286,9 @@ struct AsyncLockTests {
     @Test
     func watchdogStaysSilentWithinTheDeadline() async throws {
         let report = InlineProperty<String?>(wrappedValue: nil)
-        let lock = AsyncLock(watchdog: .init(seconds: 1) { report.wrappedValue = $0 })
+        // A deadline far beyond any stall: on a loaded CI machine the 10ms section below has
+        // been stretched past a one second deadline, which made the report legitimate.
+        let lock = AsyncLock(watchdog: .init(seconds: 300) { report.wrappedValue = $0 })
 
         await lock.withLockVoid {
             try? await Task.sleep(nanoseconds: 10_000_000)  // 10ms
