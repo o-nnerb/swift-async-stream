@@ -15,6 +15,7 @@
 @_spi(Testing)
 public enum TaskDetachment {
 
+    /// Whether detachment is turned off for the current task and its children.
     @TaskLocal public static var isDisabled = false
 }
 
