@@ -151,11 +151,16 @@ import SwiftAsyncTesting
 
 @Test
 func publishesEveryValue() async throws {
+    let subject = EventSubject<Int>()
+    let subscription = subject.makeAsyncIterator()   // subscribe before sending
+
     let expectation = AsyncExpectation()
     expectation.expectedFulfillmentCount = 3
 
     Task {
-        for await _ in subject {
+        var iterator = subscription
+
+        while await iterator.next() != nil {
             expectation.fulfill()
         }
     }

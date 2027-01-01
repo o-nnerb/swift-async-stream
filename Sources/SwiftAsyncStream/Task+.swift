@@ -33,8 +33,9 @@ public struct TaskTimeoutError: Error, CustomStringConvertible, Sendable {
 /// The operation and the deadline run as children of the current task, so cancelling the
 /// caller cancels both, and whichever finishes first cancels the other.
 ///
-/// - Note: The deadline bounds waiting, not the work itself. An operation that produces a
-/// result returns it, even if it took longer than the deadline to get there.
+/// - Note: The operation has to honour cancellation. At the deadline it is cancelled, and this
+/// function still waits for it to return before throwing ``TaskTimeoutError``. A result that
+/// arrives late is discarded.
 ///
 /// - Parameters:
 ///   - seconds: The timeout duration in seconds.

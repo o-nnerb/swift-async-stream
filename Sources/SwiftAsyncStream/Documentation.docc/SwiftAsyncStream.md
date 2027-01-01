@@ -10,7 +10,7 @@ suspension primitive and a single locking primitive.
     @Available(macOS, introduced: "12.0")
     @Available(iOS, introduced: "15.0")
     @Available(tvOS, introduced: "15.0")
-    @Available(watchOS, introduced: "8.0")
+    @Available(watchOS, introduced: "9.0")
     @Available("Swift", introduced: "6.4")
 
     @SupportedLanguage(swift)
@@ -24,66 +24,61 @@ them: mutual exclusion, events, permits, coalescing, and Combine style subjects 
 every subscriber at once.
 
 It deliberately does not reimplement operators. Reach for swift-async-algorithms for `map`,
-`debounce`, `combineLatest` and friends, and use `eraseToAnyAsyncSequence()` to connect the two,
-see ``AnyAsyncSequence``.
+`debounce`, `combineLatest` and friends, and use `eraseToAnyAsyncSequence()` to connect the two.
 
-### The cancellation contract
-
-Read this before anything else. It is the single design rule the whole package turns on:
-
-**A primitive whose release is guaranteed is cancellation transparent. A primitive whose release
-is not guaranteed must be cancellable.**
-
-Cancellation in Swift is cooperative: it never resumes a suspended continuation on its own. So a
-primitive has exactly two honest options when a waiter is cancelled. It can leave the waiter in
-the queue, which is safe only if the queue is guaranteed to drain (``AsyncLock``,
-``AsyncSemaphore``). Or it can pull the waiter out and resume it with `CancellationError`, which
-is what ``AsyncSignal``, ``AsyncCancellableSemaphore`` and ``SerialCoalescingQueue`` do.
-
-Under a transparent contract a cancelled task still takes its turn and runs. Check for
-cancellation inside the critical section if that matters:
-
-```swift
-try await lock.withLock {
-    try Task.checkCancellation()
-    return try await work()
-}
-```
+Start with <doc:GettingStarted>. Before you put a primitive in production, read
+<doc:CancellationContract>: it is the one design rule the whole package turns on.
 
 ## Topics
 
+### Essentials
+
+- <doc:GettingStarted>
+- <doc:CancellationContract>
+
 ### Mutual exclusion
 
-- ``Lock``
+- <doc:MutualExclusion>
 - ``AsyncLock``
+- ``Lock``
 
-### Coordination
+### Coordinating tasks
 
+- <doc:CoordinatingTasks>
 - ``AsyncSemaphore``
 - ``AsyncCancellableSemaphore``
 - ``AsyncSignal``
+
+### Coalescing work
+
+- <doc:CoalescingWork>
 - ``SerialCoalescingQueue``
 - ``CoalescingJob``
 
-### Subjects
+### Broadcasting values
 
-Broadcast to every subscriber at once, unlike `AsyncChannel`, where a value is consumed by
-whichever iterator gets there first.
-
+- <doc:BroadcastingValues>
 - ``EventSubject``
 - ``ValueSubject``
 - ``ReplaySubject``
 - ``SubjectBufferingPolicy``
 - ``SubjectAsyncIterator``
-
-### Type erasure
-
 - ``AnyAsyncSequence``
 
-### Utilities
+### Deadlines and background tasks
 
+- <doc:DeadlinesAndBackgroundTasks>
 - ``withTaskTimeout(seconds:of:body:)``
 - ``TaskTimeoutError``
+- ``_Concurrency/Task/detachedUnlessDisabled(priority:operation:)-6kfkn``
+- ``_Concurrency/Task/detachedUnlessDisabled(priority:operation:)-6vbe1``
+
+### Supporting types
+
 - ``FIFOQueue``
 - ``InlineProperty``
-- ``Task/detachedUnlessDisabled(priority:operation:)``
+
+### Maintaining your code
+
+- <doc:DebuggingStuckTasks>
+- <doc:Migrating>

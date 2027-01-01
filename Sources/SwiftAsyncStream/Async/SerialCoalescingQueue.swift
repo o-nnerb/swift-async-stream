@@ -112,7 +112,8 @@ public actor SerialCoalescingQueue<Job: CoalescingJob, Output: Sendable> {
     ///   - operation: The closure that executes the job and returns a result.
     /// - Returns: The output produced by the `operation`.
     /// - Throws: Any error thrown by the `operation`, or `CancellationError` if the task
-    ///           is cancelled before or during execution.
+    ///           is cancelled before its batch starts executing. A caller cancelled after that
+    ///           receives the batch's result.
     public func submit(_ job: Job, operation: @escaping Operation) async throws -> Output {
         let id = nextWaiterID
         nextWaiterID += 1
