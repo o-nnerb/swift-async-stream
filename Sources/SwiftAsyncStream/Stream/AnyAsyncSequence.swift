@@ -11,6 +11,9 @@ extension AsyncSequence where Element: Sendable, Self: Sendable, AsyncIterator: 
 }
 
 /// A type-erased async sequence that can wrap any async sequence.
+///
+/// Erasure removes throwing. If the wrapped sequence throws, the erased one ends as though it
+/// had finished, and the error is lost.
 public struct AnyAsyncSequence<Element: Sendable>: AsyncSequence, Sendable {
 
     // MARK: - Inner types

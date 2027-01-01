@@ -90,6 +90,7 @@ extension ValueSubject: AsyncSequence {
 
     public typealias AsyncIterator = SubjectAsyncIterator<Element>
 
+    /// Subscribes, starting at the current value.
     public func makeAsyncIterator() -> AsyncIterator {
         .init(storage.chain.currentCursor)
     }

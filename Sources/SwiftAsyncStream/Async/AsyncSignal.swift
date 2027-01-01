@@ -132,6 +132,7 @@ public final class AsyncSignal: Sendable {
 
 extension AsyncSignal: CustomDebugStringConvertible {
 
+    /// A snapshot of the signal, naming whether it is open and the call sites waiting for it.
     public var debugDescription: String {
         let (isLocked, pending) = locker.withLock {
             (_storage.isLocked, _storage.pendingOperations.elements)

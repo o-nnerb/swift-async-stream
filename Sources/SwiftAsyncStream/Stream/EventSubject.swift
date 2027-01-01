@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// A publisher that broadcasts elements to multiple subscribers.
-/// It doesn't store any values, so subscribers only receive elements published after subscription.
+/// Subscribers only receive elements published after they subscribed, which is when their
+/// iterator is created.
+///
+/// - Note: What the subject retains depends on its ``SubjectBufferingPolicy``. The default,
+/// `.unbounded`, keeps every published element for as long as the subject lives.
 public struct EventSubject<Element: Sendable>: Sendable {
 
     // MARK: - Private properties
@@ -13,8 +17,8 @@ public struct EventSubject<Element: Sendable>: Sendable {
 
     /// Creates a new EventSubject instance.
     /// - Parameter bufferingPolicy: How many published elements are kept for subscribers that
-    /// fall behind. Defaults to `.unbounded`, which lets a stalled subscriber pin every element
-    /// published since it stalled.
+    /// fall behind. Defaults to `.unbounded`, which keeps every published element for as long
+    /// as the subject lives, whether or not anyone is reading.
     public init(bufferingPolicy: SubjectBufferingPolicy = .unbounded) {
         precondition(
             bufferingPolicy != .untilFirstIteration,
@@ -48,6 +52,7 @@ extension EventSubject: AsyncSequence {
 
     public typealias AsyncIterator = SubjectAsyncIterator<Element>
 
+    /// Subscribes, starting at the next element published.
     public func makeAsyncIterator() -> AsyncIterator {
         .init(chain.futureCursor)
     }

@@ -47,6 +47,7 @@ public struct InlineProperty<Value> {
 
     // MARK: - Public properties
 
+    /// The wrapped value. Each read and each write takes the lock on its own.
     public var wrappedValue: Value {
         get { storage.wrappedValue }
         nonmutating set { storage.wrappedValue = newValue }
@@ -58,6 +59,8 @@ public struct InlineProperty<Value> {
 
     // MARK: - Inits
 
+    /// Creates a property holding an initial value.
+    /// - Parameter wrappedValue: The initial value.
     public init(wrappedValue: Value) {
         storage = .init(wrappedValue: wrappedValue)
     }
