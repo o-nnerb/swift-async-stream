@@ -23,19 +23,16 @@ public struct ValueSubject<Element: Sendable>: Sendable {
                 // Assigning and appending happen together, so two concurrent writers can never
                 // leave `value` disagreeing with the order the stream published. Signalling is
                 // deliberately left outside the critical section.
-                let (previous, signals) = lock.withLock {
-                    // The replaced cell may have no other owner. It leaves the critical section
-                    // alive, so the element's `deinit` never runs while a lock is held.
-                    let previous = chain.currentCursor
+                // The publication owns the replaced value until this scope ends, so its
+                // `deinit` never runs while a lock is held.
+                let publication = lock.withLock {
                     _value = newValue
-                    return (previous, chain.produce(newValue))
+                    return chain.produce(newValue)
                 }
 
-                for node in signals {
+                for node in publication.signals {
                     node.producer.signal()
                 }
-
-                withExtendedLifetime(previous) {}
             }
         }
 

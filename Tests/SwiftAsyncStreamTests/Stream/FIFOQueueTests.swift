@@ -105,6 +105,24 @@ struct FIFOQueueTests {
         #expect(queue.popFirst() == nil)
     }
 
+    /// A queue that never empties must still give back the slots it has moved past.
+    @Test
+    func storageStaysBoundedWhileTheQueueNeverEmpties() {
+        var queue = FIFOQueue<Int>()
+
+        for value in 1...10 {
+            queue.append(value)
+        }
+
+        for value in 11...10_000 {
+            queue.append(value)
+            _ = queue.popFirst()
+        }
+
+        #expect(queue.elements == Array(9_991...10_000))
+        #expect(queue.storageCount <= 64)
+    }
+
     @Test
     func staysConsistentWithAnArrayBasedReferenceAcrossManyOperations() {
         var queue = FIFOQueue<Int>()

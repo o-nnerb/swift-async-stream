@@ -31,6 +31,19 @@ struct NodeChainTests {
         #expect(chain.count == 3)
     }
 
+    @Test(arguments: [NodeChain<Int>.Retention.latest, .nothing])
+    func trimmingWithoutAHeadDoesNotGrowWithEveryElement(retention: NodeChain<Int>.Retention) {
+        let chain = NodeChain<Int>(policy: .bufferingNewest(3), retention: retention)
+        let stalled = chain.futureCursor
+
+        for value in 1...10_000 {
+            chain.produce(value)
+        }
+
+        #expect(chain.trimmableStorageCount <= 64)
+        withExtendedLifetime(stalled) {}
+    }
+
     // MARK: - Cursors
 
     @Test

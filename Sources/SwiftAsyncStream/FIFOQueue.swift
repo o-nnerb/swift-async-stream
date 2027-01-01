@@ -47,7 +47,12 @@ public struct FIFOQueue<Element> {
 
     // MARK: - Internal properties
 
-    /// The oldest element, left in the queue.
+    /// Slots held by the backing storage, dead ones included. For tests.
+    var storageCount: Int {
+        storage.count
+    }
+
+    /// The oldest element, without removing it.
     var first: Element? {
         for index in head..<storage.count {
             if let element = storage[index] {
@@ -145,9 +150,9 @@ public struct FIFOQueue<Element> {
             return
         }
 
-        let span = storage.count - head
-
-        guard span > Self.compactionThreshold, count * 2 <= span else {
+        // The consumed prefix counts as dead too. A queue that never empties has no holes, so
+        // measuring from `head` would never rebuild it and the storage would grow forever.
+        guard storage.count > Self.compactionThreshold, count * 2 <= storage.count else {
             return
         }
 

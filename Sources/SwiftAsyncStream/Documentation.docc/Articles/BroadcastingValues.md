@@ -35,6 +35,12 @@ Task {
 events.send(42)
 ```
 
+An iterator is a subscriber for as long as it exists, read or not. The task above captures
+`subscription` and reads through a copy of it, so the original stays on the first value and every
+value sent stays in memory until the task ends. That is fine for a short exchange such as a test.
+For a long running loop, write `for await` over the subject inside the task, or give the subject a
+`.bufferingNewest` policy.
+
 Use a ``ValueSubject`` or a ``ReplaySubject`` when late subscribers need to see earlier values.
 
 ## Hold a current value
@@ -63,7 +69,7 @@ An ``EventSubject`` or a ``ValueSubject`` releases a value once the slowest live
 moved past it. With no subscriber, an ``EventSubject`` keeps nothing and a ``ValueSubject`` keeps
 only its current value. A ``ReplaySubject`` holds its buffer whether or not anyone is reading.
 
-``SubjectBufferingPolicy`` bounds how much can pile up.
+``SubjectBufferingPolicy`` bounds how many values can pile up.
 
 - `.unbounded`, the default for ``EventSubject`` and ``ValueSubject``, never discards. One stalled
   subscriber keeps every value published since it stalled, and a ``ReplaySubject`` keeps every
@@ -74,9 +80,12 @@ only its current value. A ``ReplaySubject`` holds its buffer whether or not anyo
   iterator is created, hands the buffer to that iterator and stops retaining it. Creating a second
   iterator traps, unless you use ``ReplaySubject/makeIteratorIfAvailable()``.
 
-If a subscriber can stall, or for a long lived ``ReplaySubject``, choose `.bufferingNewest`. On a
-``ValueSubject``, `.bufferingNewest(1)`
-makes a slow subscriber jump to the latest value.
+If a subscriber can fall behind, or for a long lived ``ReplaySubject``, choose `.bufferingNewest`.
+On a ``ValueSubject``, `.bufferingNewest(1)` makes a slow subscriber jump to the latest value.
+
+The policy limits values, not all memory. An iterator that stops reading without being released
+still uses some memory for each value published after it stopped, though not the value itself.
+Cancel its task, or let go of the iterator, to free it.
 
 ## End the sequence
 

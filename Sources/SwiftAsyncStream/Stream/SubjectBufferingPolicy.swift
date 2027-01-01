@@ -22,6 +22,9 @@ public enum SubjectBufferingPolicy: Sendable, Equatable {
     ///
     /// A consumer parked on a discarded element is woken and skips forward, so it observes a
     /// gap rather than stalling. `limit` must be at least one.
+    ///
+    /// The limit is on elements. A consumer that stops reading and is never released still
+    /// uses some memory for each element published after it stopped, though not the element.
     case bufferingNewest(Int)
 
     /// Keeps every element until the first iterator is created, then hands the buffer over to

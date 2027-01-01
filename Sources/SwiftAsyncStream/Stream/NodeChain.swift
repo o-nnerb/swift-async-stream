@@ -11,6 +11,22 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
 
     // MARK: - Inner types
 
+    /// What producing an element leaves for the caller to do once every lock is released.
+    ///
+    /// Besides the consumers to wake, it owns whatever the chain let go of. Any of it may be the
+    /// last reference to an element, whose `deinit` is free to call back into the subject, so it
+    /// has to stay alive until the critical section is over.
+    struct Publication {
+        /// The cells to signal, in the order they should be woken.
+        var signals = [NodeSubject<Element>]()
+        /// Elements the buffering policy discarded.
+        var discarded = [Element]()
+        /// The cell that stopped being the latest one.
+        var previous: NodeSubject<Element>?
+        /// A cell the chain only looked at, and may be the last to let go of.
+        var inspected: NodeSubject<Element>?
+    }
+
     /// What the chain keeps alive by itself, whether or not anyone is subscribed.
     enum Retention: Sendable {
         /// The whole window, for subjects that replay it to new subscribers.
@@ -50,6 +66,11 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
     /// Whether the chain still holds a replayable window.
     var holdsBuffer: Bool {
         lock.withLock { _head != nil }
+    }
+
+    /// Slots held by the queue that trims a chain without a head. For tests.
+    var trimmableStorageCount: Int {
+        lock.withLock { _trimmable.storageCount }
     }
 
     // MARK: - Private properties
@@ -142,22 +163,25 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
         return cursor
     }
 
-    /// Appends an element and hands back the cells whose consumers have to be woken.
+    /// Appends an element and hands back what is left to do outside the lock.
     ///
-    /// - Important: Signal them only after releasing every lock the caller holds. Resuming a
-    /// continuation inside a critical section invites priority inversion and reentrancy.
-    /// - Returns: The cells to signal, in the order they should be woken.
+    /// - Important: Signal the cells, and let the publication go, only after releasing every
+    /// lock the caller holds. Resuming a continuation or releasing an element inside a critical
+    /// section invites deadlock, priority inversion and reentrancy.
     @discardableResult
-    func produce(_ element: Element) -> [NodeSubject<Element>] {
-        lock.withLock { () -> [NodeSubject<Element>] in
+    func produce(_ element: Element) -> Publication {
+        lock.withLock { () -> Publication in
+            var publication = Publication()
+
             guard !_isCompleted, let next = _tail.fill(element) else {
-                return []
+                return publication
             }
 
             let filled = _tail
-            var signals = [filled]
+            publication.signals.append(filled)
 
             if retention != .nothing {
+                publication.previous = _latest
                 _latest = filled
             }
 
@@ -167,12 +191,12 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
             // window, so there is nothing to count.
             if _head != nil {
                 _count += 1
-                signals.append(contentsOf: _trim())
+                _trim(into: &publication)
             } else if retention != .window {
-                signals.append(contentsOf: _trimWithoutHead(appending: filled))
+                _trimWithoutHead(appending: filled, into: &publication)
             }
 
-            return signals
+            return publication
         }
     }
 
@@ -194,7 +218,9 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
     /// - Warning: Never call while holding a lock. Use ``produce(_:)`` instead and signal after
     /// releasing it.
     func send(_ element: Element) {
-        for node in produce(element) {
+        let publication = produce(element)
+
+        for node in publication.signals {
             node.producer.signal()
         }
     }
@@ -208,51 +234,63 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
     // MARK: - Unsafe methods
 
     /// Trims the window down to the policy limit.
-    /// - Warning: Lockless. The caller must be holding ``lock``.
-    /// - Returns: The discarded cells, which must be signalled so anyone parked on them skips
+    ///
+    /// The discarded cells are added to the ones to signal, so anyone parked on them skips
     /// forward instead of stalling.
-    private func _trim() -> [NodeSubject<Element>] {
+    /// - Warning: Lockless. The caller must be holding ``lock``.
+    private func _trim(into publication: inout Publication) {
         guard case .bufferingNewest(let limit) = policy else {
-            return []
+            return
         }
-
-        var dropped = [NodeSubject<Element>]()
 
         // `limit` is at least one, so the latest cell is never reachable here: dropping stops
         // while at least one produced cell remains.
         while _count > limit, let head = _head, let next = head.nextNode {
-            head.drop()
-            dropped.append(head)
+            _discard(head, into: &publication)
 
             _head = next
             _count -= 1
         }
-
-        return dropped
     }
 
-    /// Same as ``_trim()``, for a chain that leaves the cells to its consumers.
+    /// Same as ``_trim(into:)``, for a chain that leaves the cells to its consumers.
     /// - Warning: Lockless. The caller must be holding ``lock``.
-    private func _trimWithoutHead(appending node: NodeSubject<Element>) -> [NodeSubject<Element>] {
+    private func _trimWithoutHead(
+        appending node: NodeSubject<Element>,
+        into publication: inout Publication
+    ) {
         guard case .bufferingNewest(let limit) = policy else {
-            return []
+            return
         }
 
         _trimmable.append(WeakCell(node: node))
 
-        var dropped = [NodeSubject<Element>]()
-
         // Cells die oldest first, since each one holds its successor, so clearing the dead
         // ones from the front keeps the queue no longer than what consumers still hold.
-        while let oldest = _trimmable.first, oldest.node == nil || _trimmable.count > limit {
+        while let oldest = _trimmable.first {
+            // Reading a weak reference takes a strong one, and the consumer holding the cell
+            // may let go meanwhile. Read it once, and never release it here.
+            let node = oldest.node
+
+            guard node == nil || _trimmable.count > limit else {
+                publication.inspected = node
+                return
+            }
+
             _ = _trimmable.popFirst()
 
-            if let node = oldest.node {
-                node.drop()
-                dropped.append(node)
+            if let node {
+                _discard(node, into: &publication)
             }
         }
+    }
 
-        return dropped
+    /// - Warning: Lockless. The caller must be holding ``lock``.
+    private func _discard(_ node: NodeSubject<Element>, into publication: inout Publication) {
+        if let element = node.drop() {
+            publication.discarded.append(element)
+        }
+
+        publication.signals.append(node)
     }
 }
