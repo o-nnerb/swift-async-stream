@@ -3,10 +3,28 @@
 
 /// Owns the chain of published elements and the window kept for consumers that fall behind.
 ///
-/// The chain retains its own window, from ``_head`` to the latest produced cell. Consumers hold
-/// the cell they are parked on and nothing else, so what the chain holds is what decides the
-/// floor on memory: while it holds a head, nothing behind that head can ever be released.
+/// A consumer holds the cell it is parked on, and each cell holds its successor. What the chain
+/// holds on top of that, set by ``Retention``, is what decides the floor on memory: while it
+/// holds a head, nothing behind that head can ever be released. Without one, a cell goes away as
+/// soon as the slowest consumer has moved past it.
 final class NodeChain<Element: Sendable>: @unchecked Sendable {
+
+    // MARK: - Inner types
+
+    /// What the chain keeps alive by itself, whether or not anyone is subscribed.
+    enum Retention: Sendable {
+        /// The whole window, for subjects that replay it to new subscribers.
+        case window
+        /// Only the latest element, for subjects that hand it to new subscribers.
+        case latest
+        /// Nothing, for subjects that only broadcast future elements.
+        case nothing
+    }
+
+    /// A cell the chain can still trim without being the one that keeps it alive.
+    private struct WeakCell {
+        weak var node: NodeSubject<Element>?
+    }
 
     // MARK: - Internal properties
 
@@ -20,10 +38,11 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
         lock.withLock { _latest ?? _tail }
     }
 
-    /// Elements currently retained by the chain.
+    /// Elements currently retained by the chain's replay window.
     ///
-    /// Zero once the head has been handed over: from that point the chain holds no window, and
-    /// what stays alive is decided entirely by where the consumers are standing.
+    /// Zero when the chain holds no window, either because its ``Retention`` never asked for one
+    /// or because the head has been handed over. What stays alive is then decided by where the
+    /// consumers are standing.
     var count: Int {
         lock.withLock { _count }
     }
@@ -37,11 +56,12 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
 
     private let lock = Lock()
     private let policy: SubjectBufferingPolicy
+    private let retention: Retention
 
     // MARK: - Unsafe properties
 
-    // Optional because `.untilFirstIteration` gives it up. Everything behind the head is
-    // retained through it, so releasing it is what actually frees memory.
+    // Only set under `.window`, and given up by `.untilFirstIteration`. Everything behind the
+    // head is retained through it, so releasing it is what actually frees memory.
     private var _head: NodeSubject<Element>?
 
     private var _latest: NodeSubject<Element>?
@@ -49,9 +69,13 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
     private var _count = 0
     private var _isCompleted = false
 
+    // Oldest first. Stands in for the head when trimming a chain that has none: the cells still
+    // alive are the ones some consumer can reach. Only used under `.bufferingNewest`.
+    private var _trimmable = FIFOQueue<WeakCell>()
+
     // MARK: - Inits
 
-    init(policy: SubjectBufferingPolicy) {
+    init(policy: SubjectBufferingPolicy, retention: Retention = .window) {
         if case .bufferingNewest(let limit) = policy {
             precondition(limit >= 1, "bufferingNewest requires a limit of at least one element")
         }
@@ -59,12 +83,17 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
         let node = NodeSubject<Element>()
 
         self.policy = policy
-        _head = node
+        self.retention = retention
+        _head = retention == .window ? node : nil
         _tail = node
     }
 
-    convenience init(_ element: Element, policy: SubjectBufferingPolicy) {
-        self.init(policy: policy)
+    convenience init(
+        _ element: Element,
+        policy: SubjectBufferingPolicy,
+        retention: Retention = .window
+    ) {
+        self.init(policy: policy, retention: retention)
         send(element)
     }
 
@@ -125,16 +154,22 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
                 return []
             }
 
-            var signals = [_tail]
+            let filled = _tail
+            var signals = [filled]
 
-            _latest = _tail
+            if retention != .nothing {
+                _latest = filled
+            }
+
             _tail = next
 
-            // Only counts what the chain itself is holding. Once the head is gone the chain
-            // retains no window, so there is nothing to count and nothing to trim.
+            // Only counts what the chain itself is holding. Without a head it retains no
+            // window, so there is nothing to count.
             if _head != nil {
                 _count += 1
                 signals.append(contentsOf: _trim())
+            } else if retention != .window {
+                signals.append(contentsOf: _trimWithoutHead(appending: filled))
             }
 
             return signals
@@ -191,6 +226,31 @@ final class NodeChain<Element: Sendable>: @unchecked Sendable {
 
             _head = next
             _count -= 1
+        }
+
+        return dropped
+    }
+
+    /// Same as ``_trim()``, for a chain that leaves the cells to its consumers.
+    /// - Warning: Lockless. The caller must be holding ``lock``.
+    private func _trimWithoutHead(appending node: NodeSubject<Element>) -> [NodeSubject<Element>] {
+        guard case .bufferingNewest(let limit) = policy else {
+            return []
+        }
+
+        _trimmable.append(WeakCell(node: node))
+
+        var dropped = [NodeSubject<Element>]()
+
+        // Cells die oldest first, since each one holds its successor, so clearing the dead
+        // ones from the front keeps the queue no longer than what consumers still hold.
+        while let oldest = _trimmable.first, oldest.node == nil || _trimmable.count > limit {
+            _ = _trimmable.popFirst()
+
+            if let node = oldest.node {
+                node.drop()
+                dropped.append(node)
+            }
         }
 
         return dropped

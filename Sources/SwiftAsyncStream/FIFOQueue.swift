@@ -45,6 +45,19 @@ public struct FIFOQueue<Element> {
         storage[head...].compactMap { $0 }
     }
 
+    // MARK: - Internal properties
+
+    /// The oldest element, left in the queue.
+    var first: Element? {
+        for index in head..<storage.count {
+            if let element = storage[index] {
+                return element
+            }
+        }
+
+        return nil
+    }
+
     // MARK: - Private properties
 
     /// How wide the live span has to be before rebuilding is worth the copy.

@@ -8,9 +8,10 @@
 /// and then continues live. `.bufferingNewest(n)` therefore means "replay the last n", the
 /// same contract as a bounded replay subject in a reactive framework.
 ///
-/// - Important: `bufferingPolicy` has no default on purpose. This subject holds its window
-/// whether anyone is reading or not, which makes `.unbounded` a commitment to grow for the
-/// lifetime of the subject rather than a mild default.
+/// - Important: `bufferingPolicy` has no default on purpose. The other subjects release elements
+/// once their subscribers have moved past them. This one holds its window whether anyone is
+/// reading or not, which makes `.unbounded` a commitment to grow for the lifetime of the subject
+/// rather than a mild default.
 public struct ReplaySubject<Element: Sendable>: Sendable {
 
     // MARK: - Private properties

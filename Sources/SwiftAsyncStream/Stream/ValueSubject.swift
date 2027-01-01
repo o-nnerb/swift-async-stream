@@ -3,6 +3,8 @@
 
 /// A publisher that broadcasts elements to multiple subscribers and maintains a current value.
 /// Each new subscriber immediately receives the current value upon subscription.
+/// A replaced value is released once the slowest live subscriber has moved past it, or right away
+/// when there is no subscriber.
 public struct ValueSubject<Element: Sendable>: Sendable {
 
     // MARK: - Inner types
@@ -21,14 +23,19 @@ public struct ValueSubject<Element: Sendable>: Sendable {
                 // Assigning and appending happen together, so two concurrent writers can never
                 // leave `value` disagreeing with the order the stream published. Signalling is
                 // deliberately left outside the critical section.
-                let signals = lock.withLock { () -> [NodeSubject<Element>] in
+                let (previous, signals) = lock.withLock {
+                    // The replaced cell may have no other owner. It leaves the critical section
+                    // alive, so the element's `deinit` never runs while a lock is held.
+                    let previous = chain.currentCursor
                     _value = newValue
-                    return chain.produce(newValue)
+                    return (previous, chain.produce(newValue))
                 }
 
                 for node in signals {
                     node.producer.signal()
                 }
+
+                withExtendedLifetime(previous) {}
             }
         }
 
@@ -46,7 +53,7 @@ public struct ValueSubject<Element: Sendable>: Sendable {
 
         init(_ element: Element, policy: SubjectBufferingPolicy) {
             _value = element
-            chain = .init(element, policy: policy)
+            chain = .init(element, policy: policy, retention: .latest)
         }
     }
 
@@ -75,8 +82,8 @@ public struct ValueSubject<Element: Sendable>: Sendable {
             bufferingPolicy != .untilFirstIteration,
             """
             ValueSubject cannot buffer until its first iteration: subscribers join at the \
-            latest element, so the head is never handed to anyone and the buffer would be held \
-            forever. Use ReplaySubject for that policy.
+            latest element, so there is no buffer to hand over. Use ReplaySubject for that \
+            policy.
             """
         )
 

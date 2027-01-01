@@ -59,17 +59,23 @@ A new subscriber receives the last ten values, oldest first, and then continues 
 
 ## Bound the memory
 
-``SubjectBufferingPolicy`` decides how much a subject keeps.
+An ``EventSubject`` or a ``ValueSubject`` releases a value once the slowest live subscriber has
+moved past it. With no subscriber, an ``EventSubject`` keeps nothing and a ``ValueSubject`` keeps
+only its current value. A ``ReplaySubject`` holds its buffer whether or not anyone is reading.
 
-- `.unbounded`, the default for ``EventSubject`` and ``ValueSubject``, never discards. The subject
-  keeps every value published for as long as it lives, whether or not anyone is reading.
-- `.bufferingNewest(n)` keeps the last `n`. A subscriber that falls further behind skips the values
-  it missed, without an error.
+``SubjectBufferingPolicy`` bounds how much can pile up.
+
+- `.unbounded`, the default for ``EventSubject`` and ``ValueSubject``, never discards. One stalled
+  subscriber keeps every value published since it stalled, and a ``ReplaySubject`` keeps every
+  value for as long as it lives.
+- `.bufferingNewest(n)` keeps at most the last `n`. A subscriber that falls further behind skips
+  the values it missed, without an error.
 - `.untilFirstIteration` is only for ``ReplaySubject``. It keeps everything until the first
   iterator is created, hands the buffer to that iterator and stops retaining it. Creating a second
   iterator traps, unless you use ``ReplaySubject/makeIteratorIfAvailable()``.
 
-For a long lived subject, choose `.bufferingNewest`. On a ``ValueSubject``, `.bufferingNewest(1)`
+If a subscriber can stall, or for a long lived ``ReplaySubject``, choose `.bufferingNewest`. On a
+``ValueSubject``, `.bufferingNewest(1)`
 makes a slow subscriber jump to the latest value.
 
 ## End the sequence
