@@ -94,13 +94,16 @@ final class NodeSubject<Element: Sendable>: @unchecked Sendable {
     }
 
     /// Discards the element while keeping the link forward.
-    func drop() {
-        lock.withLock {
-            guard case .produced = _state else {
-                return
+    /// - Returns: The discarded element, so the caller chooses where it is released. Its
+    /// `deinit` is caller supplied code and must not run under a lock.
+    func drop() -> Element? {
+        lock.withLock { () -> Element? in
+            guard case .produced(let element) = _state else {
+                return nil
             }
 
             _state = .dropped
+            return element
         }
     }
 
