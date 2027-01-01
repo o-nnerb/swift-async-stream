@@ -8,7 +8,7 @@ import SwiftAsyncStream
 import Testing
 
 /// Caps how many tests holding this trait may run at the same time, using an
-/// ``AsyncSemaphore`` shared across every test or suite that names the same pool.
+/// `AsyncSemaphore` shared across every test or suite that names the same pool.
 ///
 /// Two pools exist:
 ///
@@ -62,14 +62,14 @@ public struct ConcurrentExecutionTrait: TestTrait, SuiteTrait, TestScoping {
 extension Trait where Self == ConcurrentExecutionTrait {
 
     /// Limits how many tests may run at once across every call site that also omits `id`,
-    /// backed by one ``AsyncSemaphore`` shared globally. Passing `nil` disables the trait.
+    /// backed by one `AsyncSemaphore` shared globally. Passing `nil` disables the trait.
     /// - Parameter executor: How many tests may hold this trait's permit at the same time.
     public static func concurrent(_ executor: Int?) -> Self {
         Self(executor: executor, id: nil)
     }
 
     /// Limits how many tests may run at once across every call site sharing this `id`, backed
-    /// by one ``AsyncSemaphore`` per `id`. Passing `nil` disables the trait.
+    /// by one `AsyncSemaphore` per `id`. Passing `nil` disables the trait.
     /// - Parameter executor: How many tests may hold this trait's permit at the same time.
     /// - Parameter id: Identifies the shared pool. Every use of the same `id` must agree on the
     ///   same `executor`.

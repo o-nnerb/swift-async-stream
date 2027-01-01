@@ -5,8 +5,8 @@
 /// Subscribers only receive elements published after they subscribed, which is when their
 /// iterator is created.
 ///
-/// - Note: What the subject retains depends on its ``SubjectBufferingPolicy``. The default,
-/// `.unbounded`, keeps every published element for as long as the subject lives.
+/// The subject stores no elements of its own. An element is released once the slowest live
+/// subscriber has moved past it, or right away when there is no subscriber.
 public struct EventSubject<Element: Sendable>: Sendable {
 
     // MARK: - Private properties
@@ -17,19 +17,18 @@ public struct EventSubject<Element: Sendable>: Sendable {
 
     /// Creates a new EventSubject instance.
     /// - Parameter bufferingPolicy: How many published elements are kept for subscribers that
-    /// fall behind. Defaults to `.unbounded`, which keeps every published element for as long
-    /// as the subject lives, whether or not anyone is reading.
+    /// fall behind. Defaults to `.unbounded`, which lets a stalled subscriber pin every element
+    /// published since it stalled.
     public init(bufferingPolicy: SubjectBufferingPolicy = .unbounded) {
         precondition(
             bufferingPolicy != .untilFirstIteration,
             """
             EventSubject cannot buffer until its first iteration: subscribers join at the tail, \
-            so the head is never handed to anyone and the buffer would be held forever. Use \
-            ReplaySubject for that policy.
+            so there is no buffer to hand over. Use ReplaySubject for that policy.
             """
         )
 
-        chain = .init(policy: bufferingPolicy)
+        chain = .init(policy: bufferingPolicy, retention: .nothing)
     }
 
     // MARK: - Public methods
