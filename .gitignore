@@ -6,7 +6,6 @@ DerivedData/
 build/
 
 # Dependencies
-Package.resolved
 Packages/
 .swift-version
 
